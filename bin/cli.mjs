@@ -196,17 +196,13 @@ async function writeCurrentProfile(name) {
 	await rename(temp, CURRENT_FILE);
 }
 
-async function initialize(names) {
-	const requested = names.length ? names : ["primary", "secondary"];
-	const unique = [...new Set(requested.map(assertProfileName))];
-	if (unique.length < 2)
-		throw new Error("Initialize at least two differently named profiles.");
-
+async function initialize() {
+	const profiles = ["primary", "secondary"];
 	const dirs = new Map();
-	for (const name of unique) dirs.set(name, await ensureProfile(name));
+	for (const name of profiles) dirs.set(name, await ensureProfile(name));
 
 	const sourceAuth = join(BASE_AGENT_DIR, "auth.json");
-	const firstAuth = join(dirs.get(unique[0]), "auth.json");
+	const firstAuth = join(dirs.get("primary"), "auth.json");
 	let imported = false;
 	if ((await exists(sourceAuth)) && !(await exists(firstAuth))) {
 		await copyFile(sourceAuth, firstAuth, fsConstants.COPYFILE_EXCL);
@@ -214,16 +210,16 @@ async function initialize(names) {
 		imported = true;
 	}
 
-	await syncSharedFromProfile(dirs.get(unique[0]));
-	await writeCurrentProfile(unique[0]);
-	console.log(`Created profiles: ${unique.join(", ")}`);
+	await syncSharedFromProfile(dirs.get("primary"));
+	await writeCurrentProfile("primary");
+	console.log("Created profiles: primary, secondary");
 	console.log(
 		imported
-			? `Imported the existing Pi login into ${unique[0]} without inspecting it.`
-			: `No login was imported into ${unique[0]} (it may already have one).`,
+			? "Imported the existing Pi login into primary without inspecting it."
+			: "No login was imported into primary (it may already have one).",
 	);
 	console.log(
-		`\nNext: run \`pi-account ${unique[1]}\`, then use /login in Pi for the other account.`,
+		"\nNext: run `pi-secondary login`, then use /login in Pi for the other account.",
 	);
 }
 
@@ -287,103 +283,84 @@ async function launch(initialProfile, piArgs) {
 	}
 }
 
-function usage() {
-	console.log(`pi-account — isolated OAuth profiles for Pi
+function usage(commandName, profile) {
+	console.log(`${commandName} — launch Pi with the ${profile} OAuth profile
 
 Usage:
-  pi-account init [profile-a profile-b ...]
-  pi-account add <profile>
-  pi-account list
-  pi-account use <profile>
-  pi-account login <profile>
-  pi-account update
-  pi-account [profile] [-- <pi arguments...>]
+  ${commandName} init                 Create primary and secondary profiles
+  ${commandName} list                 List profiles
+  ${commandName} login                Launch ${profile} for authentication
+  ${commandName} update               Update the shared Pi installation
+  ${commandName} [-- <pi arguments>]  Launch Pi as ${profile}
 
 Inside Pi:
-  /swap              Select another account and resume this session
+  /swap              Switch profiles and resume this session
   /swap <profile>    Switch directly
   /account           Show the active account profile
 
 Examples:
-  pi-account init personal work
-  pi-account work
-  pi-account personal -- --model gpt-5.4
+  pi-primary init
+  ${commandName}
+  ${commandName} -- --model gpt-5.4
 `);
 }
 
-async function main(argv) {
+async function main(argv, profile) {
+	assertProfileName(profile);
+	const commandName = `pi-${profile}`;
 	await ensureStore();
 	const [command, ...rest] = argv;
 
 	if (command === "help" || command === "--help" || command === "-h") {
-		usage();
+		usage(commandName, profile);
 		return 0;
 	}
 	if (command === "init") {
-		await initialize(rest);
-		return 0;
-	}
-	if (command === "add") {
-		if (rest.length !== 1) throw new Error("Usage: pi-account add <profile>");
-		await ensureProfile(rest[0]);
-		console.log(`Created profile ${rest[0]}. Launch it and use /login.`);
+		if (rest.length) throw new Error("Usage: pi-primary init");
+		await initialize();
 		return 0;
 	}
 	if (command === "list") {
+		if (rest.length) throw new Error(`Usage: ${commandName} list`);
 		const current = await readCurrentProfile();
 		const profiles = await listProfiles();
-		if (!profiles.length) console.log("No profiles. Run: pi-account init");
-		for (const profile of profiles)
-			console.log(`${profile === current ? "*" : " "} ${profile}`);
-		return 0;
-	}
-	if (command === "use") {
-		if (rest.length !== 1) throw new Error("Usage: pi-account use <profile>");
-		const profiles = await listProfiles();
-		if (!profiles.includes(rest[0]))
-			throw new Error(`Unknown profile: ${rest[0]}`);
-		await writeCurrentProfile(rest[0]);
-		console.log(`Default profile: ${rest[0]}`);
+		if (!profiles.length) console.log("No profiles. Run: pi-primary init");
+		for (const availableProfile of profiles)
+			console.log(
+				`${availableProfile === current ? "*" : " "} ${availableProfile}`,
+			);
 		return 0;
 	}
 	if (command === "update") {
+		if (rest.length) throw new Error(`Usage: ${commandName} update`);
 		const result = await run(PI_BIN, ["update", "--self"]);
 		return result.code;
 	}
 	if (command === "login") {
-		if (rest.length !== 1) throw new Error("Usage: pi-account login <profile>");
+		if (rest.length) throw new Error(`Usage: ${commandName} login`);
 		console.log(
-			`Launching ${rest[0]}. Run /login, then quit when authentication succeeds.`,
+			`Launching ${profile}. Run /login, then quit when authentication succeeds.`,
 		);
-		return launch(rest[0], []);
+		return launch(profile, []);
 	}
 
 	const profiles = await listProfiles();
-	if (!profiles.length) {
-		console.error("No profiles configured. Run: pi-account init");
+	if (!profiles.includes(profile)) {
+		console.error(`Profile ${profile} is not configured. Run: pi-primary init`);
 		return 1;
 	}
 
-	let profile;
-	let piArgs;
-	if (command && profiles.includes(command)) {
-		profile = command;
-		piArgs = rest[0] === "--" ? rest.slice(1) : rest;
-	} else {
-		profile = (await readCurrentProfile()) || profiles[0];
-		const allArgs = command ? [command, ...rest] : rest;
-		piArgs = allArgs[0] === "--" ? allArgs.slice(1) : allArgs;
-	}
+	const piArgs = argv[0] === "--" ? argv.slice(1) : argv;
 	return launch(profile, piArgs);
 }
 
-main(process.argv.slice(2))
-	.then((code) => {
-		process.exitCode = code;
-	})
-	.catch((error) => {
+export async function runCli(profile) {
+	try {
+		process.exitCode = await main(process.argv.slice(2), profile);
+	} catch (error) {
 		console.error(
-			`pi-account: ${error instanceof Error ? error.message : String(error)}`,
+			`pi-${profile}: ${error instanceof Error ? error.message : String(error)}`,
 		);
 		process.exitCode = 1;
-	});
+	}
+}

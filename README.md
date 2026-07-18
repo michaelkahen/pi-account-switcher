@@ -4,7 +4,7 @@ Seamlessly switch between multiple ChatGPT/Codex OAuth accounts in [Pi](https://
 
 ## Features
 
-- Isolated `openai-codex` OAuth credentials for each named profile
+- Isolated `openai-codex` OAuth credentials for primary and secondary profiles
 - `/swap` command that restarts Pi and resumes the exact session
 - One optional xAI subscription login shared across OpenAI profiles
 - Shared Pi settings, extensions, models, and sessions
@@ -37,42 +37,43 @@ npm run check
 npm install -g .
 ```
 
-Verify the command:
+Verify the commands:
 
 ```bash
-pi-account --help
+pi-primary --help
+pi-secondary --help
 ```
 
 ## Initial setup
 
-Create two profiles:
+Create the primary and secondary profiles:
 
 ```bash
-pi-account init primary secondary
+pi-primary init
 ```
 
-The first profile receives a byte-for-byte copy of the existing Pi `auth.json`, if present. Its contents are not printed or logged.
+The primary profile receives a byte-for-byte copy of the existing Pi
+`auth.json`, if present. Its contents are not printed or logged.
 
-Authenticate the second OpenAI account:
+Authenticate the secondary OpenAI account:
 
 ```bash
-pi-account secondary
+pi-secondary login
 ```
 
 Inside Pi, run `/login` and select ChatGPT/Codex. Quit when authentication succeeds.
 
-Thereafter, launch either profile:
+Thereafter, launch either profile directly:
 
 ```bash
-pi-account primary
-pi-account secondary
+pi-primary
+pi-secondary
 ```
-
-Running `pi-account` without a profile opens the most recently used profile.
 
 ## Switch accounts inside Pi
 
-Pi must be launched with `pi-account` for switching to work:
+Pi must be launched with `pi-primary` or `pi-secondary` for switching to
+work:
 
 ```text
 /account             Show the active profile
@@ -97,19 +98,19 @@ Do not actively use the same shared xAI OAuth login from two Pi processes simult
 ## Commands
 
 ```text
-pi-account init [profile-a profile-b ...]  Create profiles
-pi-account add <profile>                   Add a profile
-pi-account list                            List profiles
-pi-account use <profile>                   Set the default profile
-pi-account login <profile>                 Launch a profile for login
-pi-account update                          Update the shared Pi installation
-pi-account [profile] [-- <pi arguments>]   Launch Pi
+pi-primary init                   Create primary and secondary profiles
+pi-primary | pi-secondary         Launch Pi with that OAuth profile
+pi-primary login                  Launch primary for authentication
+pi-secondary login                Launch secondary for authentication
+pi-primary list                   List profiles (either command works)
+pi-primary update                 Update the shared Pi installation
 ```
 
 Pass Pi arguments after `--`:
 
 ```bash
-pi-account primary -- --model gpt-5.4
+pi-primary -- --model gpt-5.4
+pi-secondary -- --model gpt-5.4
 ```
 
 ## Updating
@@ -117,7 +118,7 @@ pi-account primary -- --model gpt-5.4
 Update Pi once for all account profiles:
 
 ```bash
-pi-account update
+pi-primary update
 ```
 
 Update this package from GitHub:

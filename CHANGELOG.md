@@ -2,6 +2,11 @@
 
 All notable changes to this project will be documented here.
 
+## Unreleased
+
+- Replace the `pi-account` executable with dedicated `pi-primary` and
+  `pi-secondary` commands.
+
 ## 0.1.0 - 2026-07-18
 
 - Add isolated OpenAI/Codex OAuth profiles.

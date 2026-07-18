@@ -24,7 +24,8 @@
     "account-switcher"
   ],
   "bin": {
-    "pi-account": "./bin/pi-account.mjs"
+    "pi-primary": "./bin/pi-primary.mjs",
+    "pi-secondary": "./bin/pi-secondary.mjs"
   },
   "pi": {
     "extensions": [

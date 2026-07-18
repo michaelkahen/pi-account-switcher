@@ -5,7 +5,10 @@ import { join, resolve } from "node:path";
 import { spawn } from "node:child_process";
 import test from "node:test";
 
-const cli = resolve("bin/pi-account.mjs");
+const commands = {
+	primary: resolve("bin/pi-primary.mjs"),
+	secondary: resolve("bin/pi-secondary.mjs"),
+};
 
 async function readJson(path) {
 	try {
@@ -15,9 +18,9 @@ async function readJson(path) {
 	}
 }
 
-function execute(args, env) {
+function execute(profile, args, env) {
 	return new Promise((resolvePromise, reject) => {
-		const child = spawn(process.execPath, [cli, ...args], {
+		const child = spawn(process.execPath, [commands[profile], ...args], {
 			env: { ...process.env, ...env },
 			stdio: ["ignore", "pipe", "pipe"],
 		});
@@ -43,29 +46,55 @@ async function fixture() {
 	};
 }
 
-test("init imports auth without exposing its contents", async () => {
+test("init creates fixed profiles and imports auth without exposing it", async () => {
 	const { base, home, env } = await fixture();
 	const auth =
 		'{"openai-codex":{"type":"oauth","refresh":"sensitive-test-value"}}';
 	await writeFile(join(base, "auth.json"), auth, { mode: 0o600 });
 
-	const result = await execute(["init", "one", "two"], env);
+	const result = await execute("primary", ["init"], env);
 	assert.equal(result.code, 0, result.stderr);
 	assert.equal(
-		await readFile(join(home, "profiles", "one", "auth.json"), "utf8"),
+		await readFile(join(home, "profiles", "primary", "auth.json"), "utf8"),
 		auth,
 	);
 	assert.equal(result.stdout.includes("sensitive-test-value"), false);
-	assert.equal((await readFile(join(home, "current"), "utf8")).trim(), "one");
+	assert.equal(
+		(await readFile(join(home, "current"), "utf8")).trim(),
+		"primary",
+	);
 });
 
-test("use and list track the default profile", async () => {
-	const { env } = await fixture();
-	assert.equal((await execute(["init", "one", "two"], env)).code, 0);
-	assert.equal((await execute(["use", "two"], env)).code, 0);
-	const listed = await execute(["list"], env);
+test("dedicated commands launch their matching profiles", async () => {
+	const { root, home, env } = await fixture();
+	assert.equal((await execute("primary", ["init"], env)).code, 0);
+
+	const fakePi = join(root, "fake-pi.mjs");
+	const launchedProfile = join(root, "launched-profile");
+	await writeFile(
+		fakePi,
+		`#!/usr/bin/env node
+import { writeFile } from "node:fs/promises";
+await writeFile(${JSON.stringify(launchedProfile)}, process.env.PI_ACCOUNT_PROFILE);
+`,
+		{ mode: 0o755 },
+	);
+	await chmod(fakePi, 0o755);
+
+	const launched = await execute("secondary", [], {
+		...env,
+		PI_ACCOUNT_PI_BIN: fakePi,
+	});
+	assert.equal(launched.code, 0, launched.stderr);
+	assert.equal(await readFile(launchedProfile, "utf8"), "secondary");
+	assert.equal(
+		(await readFile(join(home, "current"), "utf8")).trim(),
+		"secondary",
+	);
+
+	const listed = await execute("primary", ["list"], env);
 	assert.equal(listed.code, 0);
-	assert.match(listed.stdout, /\* two/);
+	assert.match(listed.stdout, /\* secondary/);
 });
 
 test("xAI OAuth is shared while OpenAI OAuth remains profile-specific", async () => {
@@ -77,7 +106,7 @@ test("xAI OAuth is shared while OpenAI OAuth remains profile-specific", async ()
 	await writeFile(join(base, "auth.json"), JSON.stringify(primaryAuth), {
 		mode: 0o600,
 	});
-	const initialized = await execute(["init", "one", "two"], env);
+	const initialized = await execute("primary", ["init"], env);
 	assert.equal(initialized.code, 0);
 
 	const fakePi = join(root, "fake-pi.mjs");
@@ -96,14 +125,14 @@ if (process.env.PI_TEST_REFRESH_XAI) {
 		{ mode: 0o755 },
 	);
 	await chmod(fakePi, 0o755);
-	const firstSecondaryLaunch = await execute(["two"], {
+	const firstSecondaryLaunch = await execute("secondary", [], {
 		...env,
 		PI_ACCOUNT_PI_BIN: fakePi,
 	});
 	assert.equal(firstSecondaryLaunch.code, 0);
 
 	const secondaryAuth = await readJson(
-		join(home, "profiles", "two", "auth.json"),
+		join(home, "profiles", "secondary", "auth.json"),
 	);
 	assert.equal(secondaryAuth.xai.refresh, "xai-shared");
 	assert.equal(Object.hasOwn(secondaryAuth, "openai-codex"), false);
@@ -113,24 +142,24 @@ if (process.env.PI_TEST_REFRESH_XAI) {
 		refresh: "openai-secondary",
 	};
 	await writeFile(
-		join(home, "profiles", "two", "auth.json"),
+		join(home, "profiles", "secondary", "auth.json"),
 		JSON.stringify(secondaryAuth),
 		{ mode: 0o600 },
 	);
-	const refreshedSecondaryLaunch = await execute(["two"], {
+	const refreshedSecondaryLaunch = await execute("secondary", [], {
 		...env,
 		PI_ACCOUNT_PI_BIN: fakePi,
 		PI_TEST_REFRESH_XAI: "xai-refreshed",
 	});
 	assert.equal(refreshedSecondaryLaunch.code, 0);
-	const primaryLaunch = await execute(["one"], {
+	const primaryLaunch = await execute("primary", [], {
 		...env,
 		PI_ACCOUNT_PI_BIN: fakePi,
 	});
 	assert.equal(primaryLaunch.code, 0);
 
 	const updatedPrimary = await readJson(
-		join(home, "profiles", "one", "auth.json"),
+		join(home, "profiles", "primary", "auth.json"),
 	);
 	assert.equal(updatedPrimary.xai.refresh, "xai-refreshed");
 	assert.equal(updatedPrimary["openai-codex"].refresh, "openai-primary");
@@ -138,7 +167,7 @@ if (process.env.PI_TEST_REFRESH_XAI) {
 
 test("a swap request relaunches the exact session with the target profile", async () => {
 	const { root, home, env } = await fixture();
-	assert.equal((await execute(["init", "one", "two"], env)).code, 0);
+	assert.equal((await execute("primary", ["init"], env)).code, 0);
 
 	const fakePi = join(root, "fake-pi.mjs");
 	const log = join(root, "launches.jsonl");
@@ -148,9 +177,9 @@ test("a swap request relaunches the exact session with the target profile", asyn
 import { appendFile, writeFile } from "node:fs/promises";
 const record = { profile: process.env.PI_ACCOUNT_PROFILE, args: process.argv.slice(2) };
 await appendFile(${JSON.stringify(log)}, JSON.stringify(record) + "\\n");
-if (process.env.PI_ACCOUNT_PROFILE === "one") {
+if (process.env.PI_ACCOUNT_PROFILE === "primary") {
   await writeFile(process.env.PI_ACCOUNT_SWITCH_REQUEST, JSON.stringify({
-    target: "two",
+    target: "secondary",
     sessionFile: "/tmp/exact-session.jsonl"
   }), { mode: 0o600 });
 }
@@ -158,7 +187,7 @@ if (process.env.PI_ACCOUNT_PROFILE === "one") {
 	);
 	await chmod(fakePi, 0o755);
 
-	const launched = await execute(["one"], {
+	const launched = await execute("primary", [], {
 		...env,
 		PI_ACCOUNT_PI_BIN: fakePi,
 	});
@@ -168,11 +197,14 @@ if (process.env.PI_ACCOUNT_PROFILE === "one") {
 		.split("\n")
 		.map(JSON.parse);
 	assert.equal(records.length, 2);
-	assert.equal(records[0].profile, "one");
-	assert.equal(records[1].profile, "two");
+	assert.equal(records[0].profile, "primary");
+	assert.equal(records[1].profile, "secondary");
 	assert.deepEqual(records[1].args.slice(-2), [
 		"--session",
 		"/tmp/exact-session.jsonl",
 	]);
-	assert.equal((await readFile(join(home, "current"), "utf8")).trim(), "two");
+	assert.equal(
+		(await readFile(join(home, "current"), "utf8")).trim(),
+		"secondary",
+	);
 });

@@ -52,7 +52,8 @@ export default function accountSwitcher(pi: ExtensionAPI) {
 		handler: async (_args, ctx) => {
 			if (!current || !home) {
 				ctx.ui.notify(
-					"Account switching is inactive. Launch Pi with pi-account.",
+					"Account switching is inactive. Launch Pi with pi-primary or " +
+						"pi-secondary.",
 					"warning",
 				);
 				return;
@@ -77,7 +78,7 @@ export default function accountSwitcher(pi: ExtensionAPI) {
 		handler: async (args, ctx) => {
 			if (!current || !home || !requestPath) {
 				ctx.ui.notify(
-					"Launch Pi using pi-account before using /swap.",
+					"Launch Pi using pi-primary or pi-secondary before " + "using /swap.",
 					"error",
 				);
 				return;
