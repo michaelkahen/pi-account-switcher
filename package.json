@@ -1,0 +1,64 @@
+{
+  "name": "pi-account-switcher",
+  "version": "0.1.0",
+  "description": "Seamlessly switch between isolated OpenAI OAuth profiles in Pi, with optional shared xAI OAuth",
+  "type": "module",
+  "license": "MIT",
+  "author": "michaelkahen",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/michaelkahen/pi-account-switcher.git"
+  },
+  "bugs": {
+    "url": "https://github.com/michaelkahen/pi-account-switcher/issues"
+  },
+  "homepage": "https://github.com/michaelkahen/pi-account-switcher#readme",
+  "engines": {
+    "node": ">=22.19.0"
+  },
+  "keywords": [
+    "pi-package",
+    "pi-coding-agent",
+    "openai",
+    "oauth",
+    "account-switcher"
+  ],
+  "bin": {
+    "pi-account": "./bin/pi-account.mjs"
+  },
+  "pi": {
+    "extensions": [
+      "./extensions/account-switcher.ts"
+    ]
+  },
+  "peerDependencies": {
+    "@earendil-works/pi-coding-agent": "*"
+  },
+  "peerDependenciesMeta": {
+    "@earendil-works/pi-coding-agent": {
+      "optional": true
+    }
+  },
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "typecheck": "tsc -p tsconfig.json",
+    "check": "npm run typecheck && npm test",
+    "prepack": "npm run check"
+  },
+  "files": [
+    "bin",
+    "extensions",
+    "README.md",
+    "LICENSE",
+    "CHANGELOG.md",
+    "SECURITY.md"
+  ],
+  "devDependencies": {
+    "@earendil-works/pi-coding-agent": "^0.80.10",
+    "@types/node": "^24.12.4",
+    "typescript": "^5.9.3"
+  },
+  "dependencies": {
+    "proper-lockfile": "^4.1.2"
+  }
+}

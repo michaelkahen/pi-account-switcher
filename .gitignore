@@ -1,0 +1,10 @@
+node_modules/
+*.tgz
+coverage/
+.DS_Store
+.pi-subagents/
+*.log
+.env
+.env.*
+auth.json
+shared-auth.json
