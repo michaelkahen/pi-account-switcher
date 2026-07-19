@@ -1,6 +1,7 @@
 # pi-account-switcher
 
-Seamlessly switch between multiple ChatGPT/Codex OAuth accounts in [Pi](https://pi.dev) while preserving the active session.
+Seamlessly switch between multiple ChatGPT/Codex OAuth accounts in
+[Pi](https://pi.dev) while preserving the active session.
 
 ## Features
 
@@ -61,7 +62,8 @@ Authenticate the secondary OpenAI account:
 pi-secondary login
 ```
 
-Inside Pi, run `/login` and select ChatGPT/Codex. Quit when authentication succeeds.
+Inside Pi, run `/login` and select ChatGPT/Codex. Quit when authentication
+succeeds.
 
 Thereafter, launch either profile directly:
 
@@ -81,7 +83,8 @@ work:
 /swap secondary      Switch directly
 ```
 
-`/swap` gracefully shuts down Pi, relaunches it under the selected account, and resumes the exact session file. The status bar displays `account:<profile>`.
+`/swap` gracefully shuts down Pi, relaunches it under the selected account, and
+resumes the exact session file. The status bar displays `account:<profile>`.
 
 ## Share one xAI OAuth login
 
@@ -91,9 +94,12 @@ Launch either profile and authenticate xAI once:
 /login xai
 ```
 
-When Pi exits or `/swap` runs, only the `xai` credential is synchronized through the private shared store. Every `openai-codex` credential remains isolated.
+When Pi exits or `/swap` runs, only the `xai` credential is synchronized through
+the private shared store. Every `openai-codex` credential remains isolated.
 
-Do not actively use the same shared xAI OAuth login from two Pi processes simultaneously. Refresh-token rotation by the provider may invalidate one process's token.
+Do not actively use the same shared xAI OAuth login from two Pi processes
+simultaneously. Refresh-token rotation by the provider may invalidate one
+process's token.
 
 ## Commands
 
@@ -155,6 +161,9 @@ npm ci
 npm run check
 npm pack --dry-run
 ```
+
+Keep changes focused, avoid logging credential contents, and describe any
+security implications in pull requests.
 
 ## License
 
