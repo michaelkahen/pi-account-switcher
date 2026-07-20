@@ -1,7 +1,7 @@
 {
   "name": "pi-account-switcher",
   "version": "0.1.0",
-  "description": "Seamlessly switch between isolated OpenAI OAuth profiles in Pi, with optional shared xAI OAuth",
+  "description": "Seamlessly switch isolated OpenAI OAuth profiles in Pi while sharing all other credentials",
   "type": "module",
   "license": "MIT",
   "author": "michaelkahen",

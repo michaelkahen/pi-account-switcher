@@ -97,7 +97,7 @@ await writeFile(${JSON.stringify(launchedProfile)}, process.env.PI_ACCOUNT_PROFI
 	assert.match(listed.stdout, /\* secondary/);
 });
 
-test("xAI OAuth is shared while OpenAI OAuth remains profile-specific", async () => {
+test("all non-OpenAI credentials are shared while OpenAI OAuth remains profile-specific", async () => {
 	const { root, base, home, env } = await fixture();
 	const primaryAuth = {
 		"openai-codex": { type: "oauth", refresh: "openai-primary" },
@@ -110,17 +110,21 @@ test("xAI OAuth is shared while OpenAI OAuth remains profile-specific", async ()
 	assert.equal(initialized.code, 0);
 
 	const fakePi = join(root, "fake-pi.mjs");
+	const observedAuth = join(root, "observed-auth.json");
 	await writeFile(
 		fakePi,
 		`#!/usr/bin/env node
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+const path = join(process.env.PI_CODING_AGENT_DIR, "auth.json");
+const auth = JSON.parse(await readFile(path, "utf8"));
 if (process.env.PI_TEST_REFRESH_XAI) {
-  const path = join(process.env.PI_CODING_AGENT_DIR, "auth.json");
-  const auth = JSON.parse(await readFile(path, "utf8"));
   auth.xai.refresh = process.env.PI_TEST_REFRESH_XAI;
-  await writeFile(path, JSON.stringify(auth), { mode: 0o600 });
 }
+if (process.env.PI_TEST_OBSERVE_AUTH) {
+  await writeFile(process.env.PI_TEST_OBSERVE_AUTH, JSON.stringify(auth), { mode: 0o600 });
+}
+await writeFile(path, JSON.stringify(auth), { mode: 0o600 });
 `,
 		{ mode: 0o755 },
 	);
@@ -137,15 +141,24 @@ if (process.env.PI_TEST_REFRESH_XAI) {
 	assert.equal(secondaryAuth.xai.refresh, "xai-shared");
 	assert.equal(Object.hasOwn(secondaryAuth, "openai-codex"), false);
 
-	secondaryAuth["openai-codex"] = {
-		type: "oauth",
-		refresh: "openai-secondary",
-	};
+	const addedOpenRouterKey = "openrouter-secondary-key";
+	secondaryAuth.openrouter = { type: "api_key", key: addedOpenRouterKey };
 	await writeFile(
 		join(home, "profiles", "secondary", "auth.json"),
 		JSON.stringify(secondaryAuth),
 		{ mode: 0o600 },
 	);
+
+	const migratedPrimaryLaunch = await execute("primary", [], {
+		...env,
+		PI_ACCOUNT_PI_BIN: fakePi,
+		PI_TEST_OBSERVE_AUTH: observedAuth,
+	});
+	assert.equal(migratedPrimaryLaunch.code, 0);
+	const migratedPrimary = await readJson(observedAuth);
+	assert.equal(migratedPrimary.openrouter.key, addedOpenRouterKey);
+	assert.equal(migratedPrimary["openai-codex"].refresh, "openai-primary");
+
 	const refreshedSecondaryLaunch = await execute("secondary", [], {
 		...env,
 		PI_ACCOUNT_PI_BIN: fakePi,
@@ -155,6 +168,7 @@ if (process.env.PI_TEST_REFRESH_XAI) {
 	const primaryLaunch = await execute("primary", [], {
 		...env,
 		PI_ACCOUNT_PI_BIN: fakePi,
+		PI_TEST_OBSERVE_AUTH: observedAuth,
 	});
 	assert.equal(primaryLaunch.code, 0);
 
@@ -163,6 +177,10 @@ if (process.env.PI_TEST_REFRESH_XAI) {
 	);
 	assert.equal(updatedPrimary.xai.refresh, "xai-refreshed");
 	assert.equal(updatedPrimary["openai-codex"].refresh, "openai-primary");
+	assert.equal(updatedPrimary.openrouter.key, addedOpenRouterKey);
+	const launchedPrimary = await readJson(observedAuth);
+	assert.equal(launchedPrimary.openrouter.key, addedOpenRouterKey);
+	assert.equal(launchedPrimary["openai-codex"].refresh, "openai-primary");
 });
 
 test("a swap request relaunches the exact session with the target profile", async () => {

@@ -7,7 +7,7 @@ Seamlessly switch between multiple ChatGPT/Codex OAuth accounts in
 
 - Isolated `openai-codex` OAuth credentials for primary and secondary profiles
 - `/swap` command that restarts Pi and resumes the exact session
-- One optional xAI subscription login shared across OpenAI profiles
+- All non-OpenAI credentials (including OpenRouter API keys) shared across profiles
 - Shared Pi settings, extensions, models, and sessions
 - Atomic mode-`0600` credential writes and cross-process synchronization locks
 - One Pi installation and update path for every account
@@ -86,20 +86,21 @@ work:
 `/swap` gracefully shuts down Pi, relaunches it under the selected account, and
 resumes the exact session file. The status bar displays `account:<profile>`.
 
-## Share one xAI OAuth login
+## Share non-OpenAI credentials
 
-Launch either profile and authenticate xAI once:
+Every authentication entry other than `openai-codex` is synchronized between
+profiles. That includes OpenRouter API keys and optional provider OAuth logins,
+so a credential added while using `pi-secondary` is available the next time you
+launch `pi-primary` (and vice versa). `openai-codex` is the only profile-specific
+entry.
 
-```text
-/login xai
-```
+For example, configure OpenRouter once in either profile using Pi's normal
+configuration flow. The launcher synchronizes it before starting the other
+profile and after Pi exits or `/swap` runs.
 
-When Pi exits or `/swap` runs, only the `xai` credential is synchronized through
-the private shared store. Every `openai-codex` credential remains isolated.
-
-Do not actively use the same shared xAI OAuth login from two Pi processes
-simultaneously. Refresh-token rotation by the provider may invalidate one
-process's token.
+Do not actively use the same shared OAuth login from two Pi processes
+simultaneously. Refresh-token rotation by a provider may invalidate one process's
+token.
 
 ## Commands
 
@@ -138,7 +139,7 @@ npm install -g github:michaelkahen/pi-account-switcher
 ```text
 ~/.pi/account-switcher/
 ├── current
-├── shared-auth.json        # xAI OAuth only
+├── shared-auth.json        # All auth entries except openai-codex
 ├── profiles/
 │   ├── primary/auth.json
 │   └── secondary/auth.json
@@ -149,6 +150,7 @@ npm install -g github:michaelkahen/pi-account-switcher
 - Created credential and control files use mode `0600`.
 - Shared non-secret configuration links back to `~/.pi/agent`.
 - Sessions remain in `~/.pi/agent/sessions` and are available to every profile.
+- `openai-codex` credentials remain separate; every other auth entry is shared.
 - Credentials are never intentionally written to terminal output.
 - Do not commit `~/.pi/account-switcher`, `auth.json`, or `shared-auth.json`.
 

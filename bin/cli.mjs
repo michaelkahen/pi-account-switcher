@@ -36,6 +36,7 @@ const SHARED_AUTH_FILE = join(SWITCH_HOME, "shared-auth.json");
 const SHARED_AUTH_LOCK = join(SWITCH_HOME, "shared-auth.lock");
 const PI_BIN = process.env.PI_ACCOUNT_PI_BIN || "pi";
 const PROFILE_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
+const PROFILE_ONLY_AUTH_ENTRIES = new Set(["openai-codex"]);
 const SHARED_ENTRIES = [
 	"settings.json",
 	"models.json",
@@ -134,25 +135,58 @@ async function withSharedAuthLock(action) {
 	}
 }
 
+function sharedAuthEntries(auth) {
+	return Object.fromEntries(
+		Object.entries(auth).filter(
+			([provider]) => !PROFILE_ONLY_AUTH_ENTRIES.has(provider),
+		),
+	);
+}
+
+function applySharedAuth(profileAuth, sharedAuth) {
+	for (const provider of Object.keys(profileAuth)) {
+		if (!PROFILE_ONLY_AUTH_ENTRIES.has(provider)) delete profileAuth[provider];
+	}
+	Object.assign(profileAuth, sharedAuth);
+	return profileAuth;
+}
+
 async function syncProfileFromShared(profileDir) {
 	await withSharedAuthLock(async () => {
+		const sharedAuth = (await exists(SHARED_AUTH_FILE))
+			? await readJsonObject(SHARED_AUTH_FILE)
+			: {};
+		const profileDirs = await readdir(PROFILES_DIR, { withFileTypes: true });
+		const orderedProfiles = profileDirs
+			.filter(
+				(entry) => entry.isDirectory() && PROFILE_PATTERN.test(entry.name),
+			)
+			.map((entry) => join(PROFILES_DIR, entry.name))
+			.sort((left, right) => left.localeCompare(right));
+		const currentIndex = orderedProfiles.indexOf(profileDir);
+		if (currentIndex !== -1) {
+			orderedProfiles.splice(currentIndex, 1);
+			orderedProfiles.push(profileDir);
+		}
+
+		for (const candidateDir of orderedProfiles) {
+			const authPath = join(candidateDir, "auth.json");
+			if (!(await exists(authPath))) continue;
+			Object.assign(
+				sharedAuth,
+				sharedAuthEntries(await readJsonObject(authPath)),
+			);
+		}
+		await writePrivateJson(SHARED_AUTH_FILE, sharedAuth);
+
 		const profileAuthPath = join(profileDir, "auth.json");
 		const profileAuth = (await exists(profileAuthPath))
 			? await readJsonObject(profileAuthPath)
 			: {};
-
-		if (!(await exists(SHARED_AUTH_FILE))) {
-			const initialShared = Object.hasOwn(profileAuth, "xai")
-				? { xai: profileAuth.xai }
-				: {};
-			await writePrivateJson(SHARED_AUTH_FILE, initialShared);
-			return;
-		}
-
-		const sharedAuth = await readJsonObject(SHARED_AUTH_FILE);
-		if (Object.hasOwn(sharedAuth, "xai")) profileAuth.xai = sharedAuth.xai;
-		else delete profileAuth.xai;
-		await writePrivateJson(profileAuthPath, profileAuth);
+		await writePrivateJson(
+			profileAuthPath,
+			applySharedAuth(profileAuth, sharedAuth),
+		);
 	});
 }
 
@@ -162,10 +196,19 @@ async function syncSharedFromProfile(profileDir) {
 		const profileAuth = (await exists(profileAuthPath))
 			? await readJsonObject(profileAuthPath)
 			: {};
-		const sharedAuth = Object.hasOwn(profileAuth, "xai")
-			? { xai: profileAuth.xai }
-			: {};
+		const sharedAuth = sharedAuthEntries(profileAuth);
 		await writePrivateJson(SHARED_AUTH_FILE, sharedAuth);
+
+		const profiles = await readdir(PROFILES_DIR, { withFileTypes: true });
+		for (const entry of profiles) {
+			if (!entry.isDirectory() || !PROFILE_PATTERN.test(entry.name)) continue;
+			const authPath = join(PROFILES_DIR, entry.name, "auth.json");
+			if (authPath === profileAuthPath) continue;
+			const auth = (await exists(authPath))
+				? await readJsonObject(authPath)
+				: {};
+			await writePrivateJson(authPath, applySharedAuth(auth, sharedAuth));
+		}
 	});
 }
 
@@ -181,7 +224,8 @@ async function listProfiles() {
 
 async function readCurrentProfile() {
 	try {
-		const name = (await readFile(CURRENT_FILE, "utf8")).trim();
+		const contents = await readFile(CURRENT_FILE, "utf8");
+		const name = contents.trim();
 		return PROFILE_PATTERN.test(name) ? name : undefined;
 	} catch {
 		return undefined;
