@@ -17,7 +17,7 @@ import {
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { spawn } from "node:child_process";
+import crossSpawn from "cross-spawn";
 import lockfile from "proper-lockfile";
 
 const PACKAGE_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -269,7 +269,7 @@ async function initialize() {
 
 function run(command, args, env = process.env) {
 	return new Promise((resolvePromise, reject) => {
-		const child = spawn(command, args, { stdio: "inherit", env });
+		const child = crossSpawn(command, args, { stdio: "inherit", env });
 		child.once("error", reject);
 		child.once("exit", (code, signal) =>
 			resolvePromise({ code: code ?? 1, signal }),

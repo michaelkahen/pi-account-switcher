@@ -60,6 +60,7 @@
     "typescript": "^5.9.3"
   },
   "dependencies": {
+    "cross-spawn": "^7.0.6",
     "proper-lockfile": "^4.1.2"
   }
 }
